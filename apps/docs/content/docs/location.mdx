@@ -210,12 +210,31 @@ morning, a Sunday market, a program on the second Saturday.
 
 - An activity repeats on days of the week, or on one weekday of the month.
 - Its times are `HH:MM` on the location's clock. Each row of times applies
-  in the months it names.
+  in the months it names, and from its `firstDay` to its `lastDay` where
+  they are set. Each is a date with its year: after its `lastDay`, the row
+  gives no times until the date is changed.
+- `daysOff` lists days it is not held, such as a holiday. The schedule
+  leaves those days out, on the location's clock.
 - Where your app has biographies, an activity's `leaders` are biographies.
 
 With the content plugin, its listing block offers activities, shown in each
 location's time zone, and can narrow any collection in `collections` by
-location.
+location. An activity's `attendance` is its item's kind there, and the
+site messages `location.attendance.online` and `location.attendance.both`
+word the two that are not in person.
+
+A page of your own reads the same times with `getOccurrences` from `./lib`.
+It gives each time an activity falls on between two instants, without its
+`daysOff`:
+
+```ts
+import { getLocationTimezone, getOccurrences } from '@pravahaone/payload-location/lib'
+
+const from = new Date()
+const until = new Date(from.getTime() + 7 * 24 * 60 * 60 * 1000)
+const times = getOccurrences(activity, { from, until }, getLocationTimezone(activity.location))
+// [{ start: '2026-07-04T14:00:00.000Z', end: '2026-07-04T15:30:00.000Z' }]
+```
 
 ## Choose who renders a location's page
 
@@ -299,7 +318,7 @@ collections still run.
 | Import                         | Runs in | Holds                                                    |
 | ------------------------------ | ------- | -------------------------------------------------------- |
 | `@pravahaone/payload-location` | server  | The plugin, the options, the readers, the field          |
-| `./lib`                        | either  | `getAddress`, JSON-LD, vCard, paths, `getLocationTimezone`         |
+| `./lib`                        | either  | `getAddress`, JSON-LD, vCard, paths, `getLocationTimezone`, `getOccurrences`         |
 | `./messages`                   | either  | `getLocationMessages(locale)`, the page strings             |
 | `./options`                    | either  | `getLocationOptions`, the resolved options                  |
 | `./roles`                      | either  | `LOCATION_PERMISSIONS`, a capability name per permission |

@@ -2,15 +2,18 @@ import type {
   CollectionConfig,
   CollectionSlug,
   Config,
+  DateFieldValidation,
   Field,
   SelectFieldManyValidation,
   SelectFieldSingleValidation,
   TextFieldSingleValidation,
 } from 'payload'
+import { date } from 'payload/shared'
 
+import { DAY } from '@pravahaone/payload-fields/day'
 import { DAYS, isClockTime } from '@pravahaone/payload-fields/hours'
 
-import { anyone, can } from '../access'
+import { anyone, can, canFieldLevel } from '../access'
 import { WEEKS_OF_MONTH } from '../lib/occurrences'
 import type { ResolvedLocationOptions } from '../options'
 import { ACTIVITIES_SLUG, LOCATIONS_SLUG } from '../slugs'
@@ -50,6 +53,17 @@ const validateSeasonMonths: SelectFieldSingleValidation = (
   return Boolean(from) === Boolean(until) || !value
     ? true
     : req.t('location:activitySeasonBoth' as never)
+}
+
+/** Refuses a row's last day that is before its first, as a visitor reads them. */
+const validateLastDay: DateFieldValidation = (value, args) => {
+  const valid = date(value, args)
+  if (valid !== true || !value) return valid
+  const { firstDay } = args.siblingData as { firstDay?: null | string }
+  const day = (at: Date | string) => new Date(at).toISOString().slice(0, 10)
+  return !firstDay || day(value) >= day(firstDay)
+    ? true
+    : args.req.t('location:activityLastDayTooEarly' as never)
 }
 
 /**
@@ -262,6 +276,59 @@ export const createActivitiesCollection = (
               label: tr('location:seasonUntil'),
               options: MONTHS,
               validate: validateSeasonMonths,
+            },
+          ],
+        },
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'firstDay',
+              type: 'date',
+              admin: {
+                ...DAY,
+                description: tr('location:seasonDayDescription'),
+                width: '50%',
+              },
+              label: tr('location:seasonFirstDay'),
+            },
+            {
+              name: 'lastDay',
+              type: 'date',
+              admin: {
+                ...DAY,
+                width: '50%',
+              },
+              label: tr('location:seasonLastDay'),
+              validate: validateLastDay,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'daysOff',
+      type: 'array',
+      admin: { description: tr('location:activityDaysOffDescription') },
+      label: tr('location:activityDaysOff'),
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'day',
+              type: 'date',
+              required: true,
+              admin: { ...DAY, width: '50%' },
+              label: tr('location:activityDayOff'),
+            },
+            {
+              name: 'note',
+              type: 'text',
+              access: { read: canFieldLevel('manageActivities') },
+              admin: { width: '50%' },
+              label: tr('location:activityDayOffNote'),
+              localized: true,
             },
           ],
         },

@@ -249,3 +249,42 @@ export const getSeriesParts = async (
       typeof entry.publication === 'object',
   )
 }
+
+/**
+ * Returns whether any of the given publications has a file to download
+ * that the user may read: a digitized publication's original, or a
+ * generated ePub in the reader's locale or the default locale. The
+ * publications are read with their uploads, as `getPublications` reads
+ * them. An ePub being built again counts, since its page says so.
+ */
+export const hasDownloads = async (
+  context: ReaderContext,
+  publications: readonly Publication[],
+): Promise<boolean> => {
+  const { payload } = context
+  const digitized = publications.filter(
+    ({ provenance }) => provenance === 'digitized',
+  )
+  // An original the user may not read stays an id.
+  if (
+    digitized.some(({ original }) => original && typeof original === 'object')
+  )
+    return true
+  const generated = publications.filter(
+    ({ provenance }) => provenance !== 'digitized',
+  )
+  if (generated.length === 0) return false
+  const { totalDocs } = await payload.count({
+    collection: FILES_SLUG,
+    overrideAccess: false,
+    user: context.user,
+    where: {
+      and: [
+        { publication: { in: generated.map(({ id }) => id) } },
+        { kind: { equals: 'epub' } },
+        { locale: { in: [context.locale, getDefaultLocale(payload)] } },
+      ],
+    },
+  })
+  return totalDocs > 0
+}

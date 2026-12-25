@@ -29,6 +29,12 @@ export type Repeats = {
  */
 export type TimeRow = {
   end?: null | string
+  /**
+   * The first and last days the row applies on, each as the panel keeps a
+   * date chosen without a time; inside its months, and none is no bound.
+   */
+  firstDay?: null | string
+  lastDay?: null | string
   /** The first month (1–12) the row applies in; none is every month. */
   from?: null | number | string
   start?: null | string
@@ -38,6 +44,12 @@ export type TimeRow = {
    */
   until?: null | number | string
 }
+
+/**
+ * A day an activity is not held: `day` as the panel keeps a date chosen
+ * without a time, noon UTC on that day.
+ */
+export type DayOff = { day?: null | string }
 
 /** A calendar day as numbers: the month is 1–12. */
 type Day = { day: number; month: number; year: number }
@@ -111,18 +123,26 @@ export const isActiveInMonth = (row: TimeRow, month: number): boolean => {
  * Returns the times an activity falls on, as instants, over the whole days
  * in its location's time zone from the day `from` falls on there to the day
  * `until` does: each day it repeats on, at each row of its times that applies
- * in that month. A day already begun keeps its earlier times, so a
- * location's page shows the whole of today.
+ * in that month, less its `daysOff`. A day already begun keeps its earlier
+ * times, so a location's page shows the whole of today.
  */
 export const getOccurrences = (
   {
+    daysOff,
     repeats,
     times,
-  }: { repeats?: null | Repeats; times?: null | readonly TimeRow[] },
+  }: {
+    daysOff?: null | readonly DayOff[]
+    repeats?: null | Repeats
+    times?: null | readonly TimeRow[]
+  },
   { from, until }: { from: Date; until: Date },
   timeZone?: string,
 ): ListableOccurrence[] => {
   const occurrences: ListableOccurrence[] = []
+  const off = new Set(
+    (daysOff ?? []).flatMap(({ day }) => (day ? [day.slice(0, 10)] : [])),
+  )
   const last = getCalendarDay(until, timeZone)
   const lastKey = Date.UTC(last.year, last.month - 1, last.day)
   const first = getCalendarDay(from, timeZone)
@@ -137,9 +157,16 @@ export const getOccurrences = (
       month: date.getUTCMonth() + 1,
       year: date.getUTCFullYear(),
     }
-    if (!isOccurrenceDay(repeats, day)) continue
+    const iso = date.toISOString().slice(0, 10)
+    if (!isOccurrenceDay(repeats, day) || off.has(iso)) continue
     for (const row of times ?? []) {
-      if (!isClockTime(row.start) || !isActiveInMonth(row, day.month)) continue
+      if (
+        !isClockTime(row.start) ||
+        !isActiveInMonth(row, day.month) ||
+        (row.firstDay && iso < row.firstDay.slice(0, 10)) ||
+        (row.lastDay && iso > row.lastDay.slice(0, 10))
+      )
+        continue
       occurrences.push({
         ...(isClockTime(row.end)
           ? {

@@ -13,5 +13,6 @@ export {
   buildLocationSitePath,
   VCARD_SEGMENT,
 } from './routes'
+export { getOccurrences } from './occurrences'
 export { getLocationTimezone } from './time-zone'
 export { buildVCard, buildVCardFilename } from './vcard'

@@ -14,5 +14,6 @@ export {
   getPublications,
   getSeries,
   getSeriesParts,
+  hasDownloads,
 } from './read'
 export { resolvePublicationLinks } from './resolve-publication-links'

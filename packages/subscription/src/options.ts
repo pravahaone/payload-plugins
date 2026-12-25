@@ -191,6 +191,14 @@ export type SubscriptionOptions = {
    * @default ''
    */
   replyTo?: string
+  /**
+   * Whether only a signed-in account may use the subscribe form's endpoint. A
+   * visitor's request is refused with `401`, and nothing of it is stored or
+   * mailed. The confirmation and unsubscribe links work without a session
+   * either way.
+   * @default false
+   */
+  requireAccount?: boolean
   /** The slugs of the app's collections the plugin points at. */
   slugMap?: {
     /**
@@ -232,6 +240,7 @@ export type ResolvedSubscriptionOptions = {
   disabled: boolean
   postalAddress: SubscriptionOptions['postalAddress']
   replyTo: string
+  requireAccount: boolean
   slugMap: { tags: CollectionSlug; users: CollectionSlug }
   webhook: { secret: string }
 }
@@ -265,6 +274,7 @@ export const resolveSubscriptionOptions = (
   disabled: options.disabled ?? false,
   postalAddress: options.postalAddress,
   replyTo: options.replyTo?.trim() ?? '',
+  requireAccount: options.requireAccount ?? false,
   slugMap: {
     tags: options.slugMap?.tags ?? (DEFAULT_TAGS_SLUG as CollectionSlug),
     users: options.slugMap?.users ?? 'users',

@@ -12,13 +12,19 @@ export const enTranslations = {
   location: {
     activities: 'Activities',
     activitiesDescription:
-      'What recurs at a location with no end: a daily class, a weekly meeting, a monthly program. A one-off is an event, and a closure a notice; neither changes an activity.',
+      'What recurs at a location with no end: a daily class, a weekly meeting, a monthly program. A one-off is an event. For days the activity is not held, use “Days off”.',
     activity: 'Activity',
     activityAttendance: 'Attended',
+    activityDayOff: 'Day',
+    activityDayOffNote: 'Note (not shown on the site)',
+    activityDaysOff: 'Days off',
+    activityDaysOffDescription:
+      'Add the days the activity is not held, such as a holiday. The schedule leaves them out.',
     activityDescription: 'Description',
     activityHowToJoin: 'How to join',
     activityHowToJoinDescription:
       'What someone new should know: come early, the door to use, the call to join online.',
+    activityLastDayTooEarly: 'The last day must not be before the first day.',
     activityLeaders: 'Led by',
     activityLink: 'Link',
     activityLinkDescription:
@@ -46,7 +52,11 @@ export const enTranslations = {
     repeatsMonthlyRequired: 'Pick which weekday of the month it is held on.',
     repeatsWeek: 'Which',
     repeatsWeekly: 'Weekly',
+    seasonDayDescription:
+      'Use these when a row begins or ends on an exact date, such as a class that ends on 14 August. Each date includes its year: after the last day, the schedule no longer shows the row until you change the date.',
+    seasonFirstDay: 'First day',
     seasonFrom: 'From',
+    seasonLastDay: 'Last day',
     seasonUntil: 'Until',
     timeEnd: 'Ends',
     timeStart: 'Starts',

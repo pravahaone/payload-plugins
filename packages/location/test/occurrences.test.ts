@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { getOccurrences } from '../src/lib'
 import {
   getCalendarDay,
   isOccurrenceDay,
   isActiveInMonth,
   getInstantOnDay,
-  getOccurrences,
 } from '../src/lib/occurrences'
 
 const CHICAGO = 'America/Chicago'
@@ -137,6 +137,75 @@ describe('an activity’s times', () => {
       ),
     ).toEqual([
       { end: '2026-12-05T06:30:00.000Z', start: '2026-12-05T03:00:00.000Z' },
+    ])
+  })
+})
+
+describe('an activity’s days off', () => {
+  // Every Sunday at 10:00 in Chicago, across the change of the clocks on
+  // 7 March 2027.
+  const sundays = {
+    repeats: { days: ['Sunday'], every: 'week' as const },
+    times: [{ start: '10:00' }],
+  }
+  const window = {
+    from: new Date('2027-02-28T06:00:00Z'),
+    until: new Date('2027-03-15T05:00:00Z'),
+  }
+
+  it('leave out the days they name and keep the rest, on the place’s clock', () => {
+    // A day off as the panel keeps it: noon UTC on the day chosen.
+    const days = getOccurrences(
+      { ...sundays, daysOff: [{ day: '2027-03-07T12:00:00.000Z' }] },
+      window,
+      CHICAGO,
+    ).map(({ start }) => start)
+    expect(days).toEqual([
+      '2027-02-28T16:00:00.000Z',
+      '2027-03-14T15:00:00.000Z',
+    ])
+    expect(getOccurrences(sundays, window, CHICAGO)).toHaveLength(3)
+  })
+})
+
+describe('a row of times with a first and a last day', () => {
+  it('holds from its first day to its last, inside its months', () => {
+    const daily = {
+      repeats: {
+        days: [
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ],
+        every: 'week' as const,
+      },
+      times: [
+        {
+          firstDay: '2027-05-03T12:00:00.000Z',
+          from: '5',
+          lastDay: '2027-08-15T12:00:00.000Z',
+          start: '07:00',
+          until: '8',
+        },
+      ],
+    }
+    const days = (from: string, until: string) =>
+      getOccurrences(
+        daily,
+        { from: new Date(from), until: new Date(until) },
+        'UTC',
+      ).map(({ start }) => start.slice(0, 10))
+    expect(days('2027-08-14T00:00:00Z', '2027-08-17T00:00:00Z')).toEqual([
+      '2027-08-14',
+      '2027-08-15',
+    ])
+    expect(days('2027-05-01T00:00:00Z', '2027-05-04T00:00:00Z')).toEqual([
+      '2027-05-03',
+      '2027-05-04',
     ])
   })
 })

@@ -5,13 +5,19 @@ export const esTranslations: PluginDefaultTranslationsObject = {
   location: {
     activities: 'Actividades',
     activitiesDescription:
-      'Lo que se repite en una sede sin fecha de fin: una clase diaria, una reunión semanal, un programa mensual. Algo puntual es un evento, y un cierre, un aviso; ninguno de los dos cambia una actividad.',
+      'Lo que se repite en una sede sin fecha de fin: una clase diaria, una reunión semanal, un programa mensual. Algo puntual es un evento. Para los días en que la actividad no se celebra, use «Días sin actividad».',
     activity: 'Actividad',
     activityAttendance: 'Asistencia',
+    activityDayOff: 'Día',
+    activityDayOffNote: 'Nota (no se muestra en el sitio)',
+    activityDaysOff: 'Días sin actividad',
+    activityDaysOffDescription:
+      'Añada los días en que la actividad no se celebra, como un festivo. El horario no los muestra.',
     activityDescription: 'Descripción',
     activityHowToJoin: 'Cómo participar',
     activityHowToJoinDescription:
       'Lo que debe saber alguien nuevo: llegar temprano, la puerta que debe usar, la llamada para unirse en línea.',
+    activityLastDayTooEarly: 'El último día no puede ser anterior al primero.',
     activityLeaders: 'Dirigida por',
     activityLink: 'Enlace',
     activityLinkDescription:
@@ -39,7 +45,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     repeatsMonthlyRequired: 'Elija qué día de la semana del mes se celebra.',
     repeatsWeek: 'Cuál',
     repeatsWeekly: 'Semanal',
+    seasonDayDescription:
+      'Úselos cuando una fila empieza o termina en una fecha exacta, como una clase que termina el 14 de agosto. Cada fecha incluye su año: después del último día, el horario deja de mostrar la fila hasta que cambie la fecha.',
+    seasonFirstDay: 'Primer día',
     seasonFrom: 'Desde',
+    seasonLastDay: 'Último día',
     seasonUntil: 'Hasta',
     timeEnd: 'Termina',
     timeStart: 'Empieza',

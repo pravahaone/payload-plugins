@@ -537,6 +537,49 @@ describe('who keeps locations and legal entities', () => {
       overrideAccess: true,
     })
   })
+
+  it('keeps the note of a day off from everyone but who manages activities', async () => {
+    const place = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Note Hall ${stamp}`,
+        slug: `note-hall-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const activity = await payload.create({
+      collection: 'activities',
+      data: {
+        daysOff: [
+          { day: '2026-11-01T12:00:00.000Z', note: 'The teacher is away' },
+        ],
+        location: place.id,
+        name: `Noted class ${stamp}`,
+        repeats: { days: ['Sunday'], every: 'week' },
+        times: [{ start: '18:00' }],
+      } as never,
+      overrideAccess: true,
+    })
+    const read = async (user?: unknown) =>
+      (
+        await payload.findByID({
+          collection: 'activities',
+          depth: 0,
+          id: activity.id,
+          overrideAccess: false,
+          user: user as never,
+        })
+      ).daysOff?.[0]
+    const seen = await read()
+    expect(seen?.day).toBe('2026-11-01T12:00:00.000Z')
+    expect(seen?.note ?? undefined).toBeUndefined()
+    expect((await read(await account('note-member')))?.note).toBeFalsy()
+    const administrator = await account('note-admin', [
+      'location:administrator',
+    ])
+    expect((await read(administrator))?.note).toBe('The teacher is away')
+  })
 })
 
 describe('the main location', () => {
@@ -1259,6 +1302,7 @@ describe('what recurs at a location', () => {
     const evening = await payload.create({
       collection: 'activities',
       data: {
+        attendance: 'both',
         location: center.id,
         name: `Evening class ${stamp}`,
         repeats: {
@@ -1318,6 +1362,7 @@ describe('what recurs at a location', () => {
     ])
     expect(items[0]).toMatchObject({
       id: `${evening.id}@2026-10-31T00:00:00.000Z`,
+      kind: { value: 'both' },
       location: `Guest House ${stamp}`,
     })
     expect(
@@ -1326,6 +1371,66 @@ describe('what recurs at a location', () => {
         getListableEntry(payload.config, 'activities')!,
       ),
     ).toEqual(expect.arrayContaining(['schedule', 'calendar']))
+
+    // A day off, on the calendar of its place, is left out of the listing.
+    await payload.update({
+      collection: 'activities',
+      data: { daysOff: [{ day: '2026-11-01T12:00:00.000Z' }] } as never,
+      id: evening.id,
+      overrideAccess: true,
+    })
+    const held = await getListingItems(
+      payload,
+      {
+        collection: 'activities',
+        filters: { activities: { location: [center.id] } },
+        limit: 10,
+        populateBy: 'collection',
+        view: 'schedule',
+        window: {
+          from: '2026-10-30T17:00:00.000Z',
+          until: '2026-11-02T17:00:00.000Z',
+        },
+      },
+      { locale: 'en' },
+    )
+    expect(held.map((item) => item.schedule?.start)).toEqual([
+      '2026-10-31T00:00:00.000Z',
+      '2026-11-01T00:00:00.000Z',
+      '2026-11-03T00:00:00.000Z',
+    ])
+  })
+
+  it('refuses an activity whose last day is before its first', async () => {
+    const hall = await payload.create({
+      collection: 'locations',
+      data: { name: `Day hall ${stamp}`, slug: `day-hall-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const save = (firstDay: string, lastDay: string) =>
+      payload
+        .create({
+          collection: 'activities',
+          data: {
+            location: hall.id,
+            name: `Summer class ${stamp}`,
+            repeats: { days: ['Monday'], every: 'week' },
+            times: [{ firstDay, lastDay, start: '18:00' }],
+          } as never,
+          overrideAccess: true,
+        })
+        .then(
+          () => 'saved',
+          (error: { data?: { errors?: { message: string }[] } }) =>
+            error.data?.errors?.[0]?.message,
+        )
+    expect(
+      await save('2027-08-14T12:00:00.000Z', '2027-08-01T12:00:00.000Z'),
+    ).toBe('The last day must not be before the first day.')
+    // One day, picked in two time zones.
+    expect(
+      await save('2027-08-14T18:00:00.000Z', '2027-08-14T12:00:00.000Z'),
+    ).toBe('saved')
   })
 
   it('leaves the activities of a location that is not active off the schedules', async () => {

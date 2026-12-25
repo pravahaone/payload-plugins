@@ -6,6 +6,7 @@ import {
   getDefaultLocale,
   isSiteLocale,
   createRefusalError,
+  requireUser,
 } from '@pravahaone/shared/payload'
 
 import { getSubscriptionOptions } from '../../options'
@@ -23,15 +24,19 @@ type SubscribeBody = {
  * The `POST /api/subscribers/subscribe` endpoint, which checks the captcha
  * and then starts a double opt-in after the answer is sent
  * (`subscribeAddress`), creating a subscriber where there is none, never an
- * account. Every outcome but a failed captcha answers the same `200` at the
- * same speed, so the endpoint never tells whether an address is on the list.
- * Without the messaging plugin's `mail.afterResponse`, the work runs first.
+ * account. Every outcome but a failed captcha, or a visitor where the options
+ * set `requireAccount`, answers the same `200` at the same speed, so the
+ * endpoint never tells whether an address is on the list. Without the
+ * messaging plugin's `mail.afterResponse`, the work runs first.
  */
 export const subscribeEndpoint: Endpoint = {
   method: 'post',
   path: '/subscribe',
   handler: async (req) => {
     const { payload } = req
+    if (getSubscriptionOptions(payload).requireAccount) {
+      requireUser(req, 'subscription.refusals.signInRequired')
+    }
     const body = await readJsonBody<SubscribeBody>(req)
 
     // Lowercased and trimmed before any lookup: two spellings of one
@@ -59,8 +64,8 @@ export const subscribeEndpoint: Endpoint = {
     // fires only for real addresses is itself a signal.
     const ok = () => Response.json({ ok: true })
 
-    // The one outcome that is not a 200: a captcha verdict is about the
-    // caller's session, not the address, and a silent failure would leave
+    // The one outcome from here that is not a 200: a captcha verdict is about
+    // the caller's session, not the address, and a silent failure would leave
     // someone waiting for mail never requested.
     const captcha: { ok: boolean; reason?: string } =
       (await getSubscriptionOptions(payload).captcha.verify?.(

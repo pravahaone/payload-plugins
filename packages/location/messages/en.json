@@ -24,6 +24,10 @@
     },
     "listing": {
       "activities": "Activities"
+    },
+    "attendance": {
+      "online": "Online",
+      "both": "In person and online"
     }
   }
 }

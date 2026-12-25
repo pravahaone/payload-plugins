@@ -25,9 +25,9 @@ const json = (body: unknown, headers: Record<string, string> = {}) => ({
 /**
  * Asks to subscribe an address to tags: the public form's request, which
  * starts a double opt-in. The endpoint answers the same whatever the
- * address's standing; the one refusal it reports is the captcha's (`403`),
- * after which nothing was written and no mail sent. Throws only when the
- * request itself fails.
+ * address's standing. It refuses only a failed captcha (`403`) and, with the
+ * plugin's `requireAccount`, a visitor (`401`), and then nothing was written
+ * and no mail sent. Throws only when the request itself fails.
  */
 export const subscribe = async ({
   captchaToken,

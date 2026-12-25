@@ -42,13 +42,15 @@ export const LOCATION_SEARCHABLE: readonly SearchableEntry[] = [
 /**
  * The plugin's entry in the content plugin's listing registry: the
  * activities at active locations, which a listing may narrow by location,
- * each placed on the times it falls on in its location's time zone. They are
- * listed and not linked: an activity has no page of its own.
+ * each placed on the times it falls on in its location's time zone, with how
+ * it is attended as its kind. They are listed and not linked: an activity
+ * has no page of its own.
  */
 export const LOCATION_LISTABLE: readonly ListableEntry[] = [
   {
     collection: ACTIVITIES_SLUG,
     fields: {
+      kind: 'attendance',
       location: 'location.name',
       summary: 'description',
       timezone: 'location.timezone',

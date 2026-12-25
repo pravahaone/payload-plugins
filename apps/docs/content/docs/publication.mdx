@@ -236,6 +236,7 @@ your route read from the request. They read published versions and apply
 | `getSeries`       | One series, by slug                                                                                 |
 | `getSeriesParts`  | The parts of a series the user may read, in order                                                   |
 | `getDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while that file is out of date |
+| `hasDownloads`    | Whether any of the publications given has an original or an ePub the reader may download                         |
 
 A series page goes at `<basePath>/series/<slug>`, and the further pages of
 the publications list at `<basePath>/page/<n>`. No publication may take

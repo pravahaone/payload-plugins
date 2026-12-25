@@ -13,6 +13,7 @@ import type {
   TextFieldSingleValidation,
 } from 'payload'
 
+import { DAY } from '@pravahaone/payload-fields/day'
 import { metaGroup } from '@pravahaone/payload-fields/seo'
 import { revalidateAddressed } from '@pravahaone/shared/payload'
 
@@ -215,7 +216,7 @@ export const createLegalDocumentsCollection = (
         type: 'date',
         required: true,
         admin: {
-          date: { pickerAppearance: 'dayOnly' },
+          ...DAY,
           description: tr('content:legal.effectiveDescription'),
           position: 'sidebar',
         },

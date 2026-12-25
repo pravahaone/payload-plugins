@@ -240,6 +240,12 @@ commits, so the answer takes as long whether or not an email goes. A
 request for an address mailed in the last hour writes nothing and sends no
 second email.
 
+To collect no address from a visitor, set `requireAccount: true`. The
+endpoint then answers a request with no session with a 401 and the message
+key `subscription.refusals.signInRequired`, and nothing is stored or
+emailed. A signed-in member subscribes as before, and the links in emails
+keep working without a session.
+
 A subscriber whose every subscription is still `pending` a week after its
 link expired is deleted by `subscriptionDeleteUnconfirmed`: nobody
 confirmed, so there is no consent to keep the address for.

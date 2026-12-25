@@ -644,6 +644,54 @@ describe('subscriptions', () => {
     )
   })
 
+  it('subscribes only from an account where one is required, and still confirms and unsubscribes by the link', async () => {
+    const email = `needs-account-${stamp}@pravaha-int.org`
+    const sent = muted()
+    const options = getSubscriptionOptions(payload)
+    options.requireAccount = true
+    try {
+      await holdingAnswers(async () => {
+        await expect(
+          call('post', '/subscribe', { email, tags: [tag.slug] }),
+        ).rejects.toMatchObject({
+          data: { refusal: { key: 'subscription.refusals.signInRequired' } },
+          status: 401,
+        })
+      })
+      // Nothing stored, nothing mailed and nothing left to do after it.
+      expect(afterAnswers).toHaveLength(0)
+      await sendQueuedMail()
+      expect(await rowAt(email)).toBeUndefined()
+      expect(mailTo(sent, email)).toHaveLength(0)
+
+      const member = await account(email)
+      const asked = await call(
+        'post',
+        '/subscribe',
+        { email, tags: [tag.slug] },
+        member,
+      )
+      expect(asked.status).toBe(200)
+      await sendQueuedMail()
+      const [message] = mailTo(sent, email)
+      const token = /token=([^&\s"]+)/.exec(String(message?.text))![1]!
+      await call('post', '/confirm-subscription', {
+        token: decodeURIComponent(token),
+      })
+      const row = (await rowAt(email))!
+      expect(row.subscriptions?.[0]?.status).toBe('subscribed')
+      await call('post', '/unsubscribe', {
+        token: createUnsubscribeToken(payload.secret, row.id),
+      })
+      expect((await rowAt(email))!.subscriptions?.[0]?.status).toBe(
+        'unsubscribed',
+      )
+    } finally {
+      options.requireAccount = false
+      sent.mockRestore()
+    }
+  })
+
   it('lets no request set a confirmation token, or when and where the person asked', async () => {
     const staff = await account(`staff-forge-${stamp}${STAFF_DOMAIN}`)
     const email = `forged-${stamp}@pravaha-int.org`
