@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-location",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A Payload plugin for the places an organization works from, and the legal entities those places belong to. Other collections can say which place a document is about.",
   "keywords": [
     "cms",

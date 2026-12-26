@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-store",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A Payload plugin for selling online. It installs Payload's ecommerce plugin and adds pricing on the server, a card hold charged when the order ships, pickup at a location, and the customer's orders.",
   "keywords": [
     "cms",

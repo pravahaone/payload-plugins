@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-payment",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A Payload plugin that holds what plugins that take money share: the Stripe connection, one Stripe customer per account and one webhook route. It also records checks and bank transfers in a payments inbox.",
   "keywords": [
     "cms",

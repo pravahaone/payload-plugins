@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-subscription",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A Payload plugin for email newsletters. People subscribe to your tags, and a document published under a tag is emailed to its subscribers.",
   "keywords": [
     "cms",
